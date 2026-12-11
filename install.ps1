@@ -1,23 +1,41 @@
 ﻿<#
 .SYNOPSIS
-    Installs and configures the Windows Terminal, PowerShell 7, prompt, and Git setup.
+    Installs tools, fonts, PowerShell modules, and configuration files for this Windows Terminal setup.
+
+.PARAMETER PackageManager
+    Package manager for CLI tools: Auto (default; winget with scoop fallback), Winget, or Scoop.
 
 .PARAMETER SkipPackages
-    Skip installing CLI tools and Nerd Fonts via winget / oh-my-posh.
+    Skip installing CLI tools via scripts\install-tools.ps1.
+
+.PARAMETER SkipFonts
+    Skip installing MesloLGM Nerd Font via scripts\install-fonts.ps1.
 
 .PARAMETER SkipModules
-    Skip installing PowerShell modules (Terminal-Icons, posh-git, PSFzf, z, etc.).
+    Skip installing PowerShell modules via scripts\install-modules.ps1.
+
+.PARAMETER SkipVerify
+    Skip running scripts\verify-setup.ps1 at the end.
+
+.PARAMETER IncludeVSCode
+    Also install Visual Studio Code (default editor configured in the profile and Git template).
 
 .PARAMETER InstallGitConfig
     Copy git\.gitconfig.template to $HOME\.gitconfig (backing up any existing file).
 
 .PARAMETER Force
-    Overwrite existing target files even if their contents are identical.
+    Overwrite existing target files, fonts, and modules even if already present.
 #>
 [CmdletBinding()]
 param(
+    [ValidateSet('Auto', 'Winget', 'Scoop')]
+    [string]$PackageManager = 'Auto',
+
     [switch]$SkipPackages,
+    [switch]$SkipFonts,
     [switch]$SkipModules,
+    [switch]$SkipVerify,
+    [switch]$IncludeVSCode,
     [switch]$InstallGitConfig,
     [switch]$Force
 )
@@ -28,6 +46,20 @@ $RepoRoot = $PSScriptRoot
 function Write-Step {
     param([string]$Message)
     Write-Host "`n==> $Message" -ForegroundColor Cyan
+}
+
+function Update-SessionPath {
+    $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $combined = @($env:PATH, $machinePath, $userPath) -join ';'
+    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $cleanEntries = foreach ($entry in ($combined -split ';')) {
+        $trimmed = $entry.Trim()
+        if ($trimmed -and $seen.Add($trimmed)) {
+            $trimmed
+        }
+    }
+    $env:PATH = $cleanEntries -join ';'
 }
 
 function Backup-AndCopy {
@@ -79,78 +111,29 @@ function Get-WindowsTerminalSettingsPath {
     return $null
 }
 
-# ── 1. CLI Packages & Fonts ─────────────────────────────────
+# ── 1. CLI Tools ────────────────────────────────────────────
 if (-not $SkipPackages) {
-    Write-Step "Installing CLI tools via winget"
-    if (Get-Command winget -ErrorAction SilentlyContinue) {
-        $packages = @(
-            'Microsoft.PowerShell',
-            'Microsoft.WindowsTerminal',
-            'Starship.Starship',
-            'JanDeDobbeleer.OhMyPosh',
-            'eza-community.eza',
-            'sharkdp.bat',
-            'junegunn.fzf',
-            'sharkdp.fd',
-            'BurntSushi.ripgrep.MSVC',
-            'dandavison.delta',
-            'Fastfetch-cli.Fastfetch',
-            'Schniz.fnm'
-        )
-
-        foreach ($pkg in $packages) {
-            Write-Host "  Installing $pkg..." -ForegroundColor Gray
-            & winget install --id $pkg --exact --accept-package-agreements --accept-source-agreements --silent 2>&1 | Out-Null
-            if ($LASTEXITCODE -eq 0) {
-                Write-Host "  [ok] $pkg" -ForegroundColor Green
-            } else {
-                Write-Host "  [skip/note] $pkg exited with code $LASTEXITCODE (may already be installed)" -ForegroundColor DarkYellow
-            }
-        }
-    } else {
-        Write-Warning "winget not found. Install CLI tools manually (see README.md)."
-    }
-
-    Write-Step "Installing Meslo Nerd Font"
-    if (Get-Command oh-my-posh -ErrorAction SilentlyContinue) {
-        try {
-            & oh-my-posh font install Meslo
-        } catch {
-            Write-Warning "Could not auto-install Meslo Nerd Font. Download MesloLGM Nerd Font from https://www.nerdfonts.com/font-downloads"
-        }
-    } else {
-        Write-Host "  Install 'MesloLGM Nerd Font' from https://www.nerdfonts.com/font-downloads (or run 'oh-my-posh font install Meslo')." -ForegroundColor Yellow
-    }
+    $toolArgs = @{ PackageManager = $PackageManager }
+    if ($IncludeVSCode) { $toolArgs['IncludeVSCode'] = $true }
+    & (Join-Path $RepoRoot 'scripts\install-tools.ps1') @toolArgs
+    Update-SessionPath
 }
 
-# ── 2. PowerShell Modules ───────────────────────────────────
+# ── 2. Nerd Font ────────────────────────────────────────────
+if (-not $SkipPackages -and -not $SkipFonts) {
+    $fontArgs = @{}
+    if ($Force) { $fontArgs['Force'] = $true }
+    & (Join-Path $RepoRoot 'scripts\install-fonts.ps1') @fontArgs
+}
+
+# ── 3. PowerShell Modules ───────────────────────────────────
 if (-not $SkipModules) {
-    Write-Step "Installing PowerShell modules for CurrentUser"
-    $modules = @(
-        'Terminal-Icons',
-        'posh-git',
-        'PSFzf',
-        'z',
-        'CompletionPredictor',
-        'PSReadLine'
-    )
-
-    foreach ($mod in $modules) {
-        try {
-            if (Get-Module -ListAvailable -Name $mod) {
-                Write-Host "  [ok] $mod already installed" -ForegroundColor DarkGray
-            } else {
-                Write-Host "  Installing $mod..." -ForegroundColor Gray
-                Install-Module -Name $mod -Scope CurrentUser -Force -AllowClobber
-                Write-Host "  [installed] $mod" -ForegroundColor Green
-            }
-        } catch {
-            Write-Warning "Failed to install module '$mod': $_"
-        }
-    }
+    $modArgs = @{}
+    if ($Force) { $modArgs['Force'] = $true }
+    & (Join-Path $RepoRoot 'scripts\install-modules.ps1') @modArgs
 }
 
-# ── 3. Deploy Configuration Files ───────────────────────────
+# ── 4. Deploy Configuration Files ───────────────────────────
 Write-Step "Deploying configuration files"
 
 $wtSettingsTarget = Get-WindowsTerminalSettingsPath
@@ -187,7 +170,7 @@ Backup-AndCopy `
     -Source (Join-Path $RepoRoot 'prompt\themes\catppuccin_mocha.omp.json') `
     -Destination (Join-Path $HOME '.oh-my-posh\themes\catppuccin_mocha.omp.json')
 
-# ── 4. Optional Git Config ──────────────────────────────────
+# ── 5. Optional Git Config ──────────────────────────────────
 if ($InstallGitConfig) {
     Write-Step "Installing Git config template"
     $gitTarget = Join-Path $HOME '.gitconfig'
@@ -199,6 +182,16 @@ if ($InstallGitConfig) {
     Write-Host "  IMPORTANT: Set your Git identity before committing:" -ForegroundColor Yellow
     Write-Host '    git config --global user.name "Your Name"' -ForegroundColor White
     Write-Host '    git config --global user.email "you@example.com"' -ForegroundColor White
+}
+
+# ── 6. Verify Setup ─────────────────────────────────────────
+if (-not $SkipVerify) {
+    Write-Step "Verifying installation"
+    try {
+        & (Join-Path $RepoRoot 'scripts\verify-setup.ps1')
+    } catch {
+        Write-Warning "Verification reported issues (a new terminal session may be required for updated PATH entries): $_"
+    }
 }
 
 Write-Step "Done! Restart Windows Terminal to apply all changes."

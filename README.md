@@ -1,6 +1,6 @@
 # Windows Terminal & PowerShell 7 Setup
 
-A portable, Catppuccin Mocha–themed Windows 11 terminal environment featuring **Windows Terminal**, **PowerShell 7**, **Starship** (with an **Oh My Posh** fallback), modern CLI replacements (`eza`, `bat`, `fzf`, `fd`, `ripgrep`, `delta`, `fastfetch`), and an idempotent installer.
+A portable, Catppuccin Mocha–themed Windows 11 terminal environment featuring **Windows Terminal**, **PowerShell 7**, **Starship** (with an **Oh My Posh** fallback), modern CLI replacements (`eza`, `bat`, `fzf`, `fd`, `ripgrep`, `delta`, `fastfetch`), and modular scripts to install and verify every dependency.
 
 Machine-specific profiles, personal info, credentials, and SSH keys are excluded and kept in untracked local override files.
 
@@ -8,7 +8,12 @@ Machine-specific profiles, personal info, credentials, and SSH keys are excluded
 
 ```text
 windows-terminal-setup/
-├── install.ps1                              # Idempotent installer & backup script
+├── install.ps1                              # End-to-end installer & backup script
+├── scripts/
+│   ├── install-tools.ps1                    # Install CLI tools via winget (with scoop fallback)
+│   ├── install-fonts.ps1                    # Install MesloLGM Nerd Font
+│   ├── install-modules.ps1                  # Install PowerShell 7 modules
+│   └── verify-setup.ps1                     # Read-only health check for tools, fonts, modules, configs
 ├── git/
 │   └── .gitconfig.template                  # Generalized Git + delta configuration
 ├── powershell/
@@ -34,17 +39,59 @@ cd windows-terminal-setup
 If scripts are blocked on a fresh machine, run:
 
 ```powershell
-pwsh -ExecutionPolicy Bypass -File .\install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-### Installer Flags
+### Installer Flags (`install.ps1`)
 
 | Flag | Description |
 | :--- | :--- |
-| `-SkipPackages` | Skip installing CLI tools (`winget`) and Nerd Fonts |
-| `-SkipModules` | Skip installing PowerShell modules |
+| `-PackageManager <Auto\|Winget\|Scoop>` | Package manager for CLI tools (`Auto` prefers `winget` with `scoop` fallback) |
+| `-SkipPackages` | Skip running `scripts\install-tools.ps1` |
+| `-SkipFonts` | Skip running `scripts\install-fonts.ps1` |
+| `-SkipModules` | Skip running `scripts\install-modules.ps1` |
+| `-SkipVerify` | Skip running `scripts\verify-setup.ps1` at the end |
+| `-IncludeVSCode` | Also install Visual Studio Code (`Microsoft.VisualStudioCode`) |
 | `-InstallGitConfig` | Back up `~/.gitconfig` and copy `git/.gitconfig.template` |
-| `-Force` | Overwrite destination files even if contents are identical |
+| `-Force` | Overwrite destination files, fonts, and modules even if already present |
+
+## Standalone Install Scripts
+
+Each phase under `scripts\` can also be run independently:
+
+```powershell
+# 1. Install all required CLI tools (add -IncludeVSCode if you want VS Code too)
+.\scripts\install-tools.ps1
+
+# 2. Install MesloLGM Nerd Font (uses oh-my-posh or downloads directly from Nerd Fonts)
+.\scripts\install-fonts.ps1
+
+# 3. Install PowerShell 7 modules (auto-delegates to pwsh if invoked from Windows PowerShell)
+.\scripts\install-modules.ps1
+
+# 4. Verify tools, fonts, modules, and deployed config files (read-only)
+.\scripts\verify-setup.ps1
+```
+
+## Required Tools
+
+| Tool | Role | Winget ID | Scoop Package |
+| :--- | :--- | :--- | :--- |
+| **Git** | Version control & bundled user-space `ssh-agent` | `Git.Git` | `git` |
+| **PowerShell 7** | Primary shell (`pwsh`) | `Microsoft.PowerShell` | `pwsh` |
+| **Windows Terminal** | Terminal emulator (`wt`) | `Microsoft.WindowsTerminal` | `windows-terminal` (`extras`) |
+| **Starship** | Primary prompt | `Starship.Starship` | `starship` |
+| **Oh My Posh** | Fallback prompt & Nerd Font installer | `JanDeDobbeleer.OhMyPosh` | `oh-my-posh` |
+| **eza** | Modern `ls` / tree (`ls`, `ll`, `lt`, `lta`) | `eza-community.eza` | `eza` |
+| **bat** | Syntax-highlighted `cat` / `$env:PAGER` | `sharkdp.bat` | `bat` |
+| **fzf** | Fuzzy finder (`PSFzf` `Ctrl+F` / `Ctrl+R`) | `junegunn.fzf` | `fzf` |
+| **fd** | Fast file finder (`ff`) | `sharkdp.fd` | `fd` |
+| **ripgrep** | Fast text search (`rg` / `ripgrep`) | `BurntSushi.ripgrep.MSVC` | `ripgrep` |
+| **delta** | Side-by-side Git pager | `dandavison.delta` | `delta` |
+| **fastfetch** | Startup system info banner | `Fastfetch-cli.Fastfetch` | `fastfetch` |
+| **fnm** | Fast Node.js version manager | `Schniz.fnm` | `fnm` |
+| **7-Zip** | Archive extraction for `.7z` in `extract` | `7zip.7zip` | `7zip` |
+| **VS Code** *(optional)* | Default `$env:EDITOR` / `$env:VISUAL` (`-IncludeVSCode`) | `Microsoft.VisualStudioCode` | `vscode` (`extras`) |
 
 ## Included Highlights
 
