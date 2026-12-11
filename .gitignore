@@ -1,0 +1,24 @@
+# Local overrides and private config
+*.local.ps1
+profile.local.ps1
+
+# Environment and secrets
+.env
+.env.*
+*.key
+*.pem
+id_*
+agent.env
+
+# Backups and corrupted snapshots
+*.bak
+*.bak_*
+*.corrupted
+
+# Personal git config (only .gitconfig.template is tracked)
+.gitconfig
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
